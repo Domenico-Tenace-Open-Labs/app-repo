@@ -100,6 +100,25 @@ export default defineNuxtConfig({
     },
   },
 
+  runtimeConfig: {
+    // Server-only Firebase Admin credentials (never exposed to the client).
+    // Overridden at runtime by the NUXT_-prefixed env vars of the same path;
+    // values come from the Firebase service account JSON. See .env.example.
+    firebase: {
+      projectId: "",
+      clientEmail: "",
+      privateKey: "",
+    },
+    public: {
+      // Client-side Firebase SDK config, used only for the initial login.
+      firebase: {
+        apiKey: "",
+        authDomain: "",
+        projectId: "",
+      },
+    },
+  },
+
   modules: ["vuetify-nuxt-module", "@pinia/nuxt", "@vite-pwa/nuxt", "@nuxt/eslint"],
   pwa: {
     manifest: {

@@ -11,31 +11,48 @@ Firebase Authentication still requires an initial credential exchange (email/pas
 ## `server/utils/firebaseAdmin.ts`
 
 ```ts
-import { initializeApp, getApps, cert } from 'firebase-admin/app'
-import { getAuth } from 'firebase-admin/auth'
-import { getFirestore } from 'firebase-admin/firestore'
+import type { H3Event } from 'h3'
+import { cert, getApps, initializeApp, type App } from 'firebase-admin/app'
+import { getAuth, type Auth } from 'firebase-admin/auth'
+import { getFirestore, type Firestore } from 'firebase-admin/firestore'
+import { getFirebaseAdminConfig } from './env'
 
-const app = getApps().length
-  ? getApps()[0]
-  : initializeApp({
-      credential: cert({
-        projectId: process.env.FIREBASE_PROJECT_ID,
-        clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
-        privateKey: process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, '\n'),
-      }),
-    })
+function getFirebaseApp(event: H3Event): App {
+  // The `getApps()` guard matters in dev: hot reload re-evaluates this module,
+  // and a second initializeApp() would throw `app/duplicate-app`.
+  const existing = getApps()[0]
+  if (existing) return existing
 
-export const adminAuth = getAuth(app)
-export const adminDb = getFirestore(app)
+  return initializeApp({
+    credential: cert(getFirebaseAdminConfig(event)),
+  })
+}
+
+export function getAdminAuth(event: H3Event): Auth {
+  return getAuth(getFirebaseApp(event))
+}
+
+export function getAdminDb(event: H3Event): Firestore {
+  return getFirestore(getFirebaseApp(event))
+}
 ```
+
+The services are exported as functions rather than module-level constants because
+`runtimeConfig` is read per request (`useRuntimeConfig(event)`): the credential must
+come from the current event, and no config object may be cached in a module variable.
+See `server/utils/env.ts` and `.env.example`. Always pass the `event`.
+
+The raw `App` instance is intentionally not exported; the public surface of the module
+is the two services only.
 
 ## `server/api/auth/login.post.ts`
 
 ```ts
-import { adminAuth } from '../../utils/firebaseAdmin'
+import { getAdminAuth } from '../../utils/firebaseAdmin'
 
 export default defineEventHandler(async (event) => {
   const { idToken } = await readBody(event)
+  const adminAuth = getAdminAuth(event)
 
   // Verify the ID token obtained from the client via the Firebase SDK
   const decoded = await adminAuth.verifyIdToken(idToken)
@@ -58,14 +75,14 @@ export default defineEventHandler(async (event) => {
 ## `server/middleware/session.ts`
 
 ```ts
-import { adminAuth } from '../utils/firebaseAdmin'
+import { getAdminAuth } from '../utils/firebaseAdmin'
 
 export default defineEventHandler(async (event) => {
   const sessionCookie = getCookie(event, 'session')
   if (!sessionCookie) return
 
   try {
-    const decoded = await adminAuth.verifySessionCookie(sessionCookie)
+    const decoded = await getAdminAuth(event).verifySessionCookie(sessionCookie)
     event.context.user = { uid: decoded.uid, email: decoded.email }
   } catch {
     // Invalid or expired cookie: the user remains unauthenticated;
@@ -114,9 +131,11 @@ NUXT_PUBLIC_FIREBASE_AUTH_DOMAIN=...
 NUXT_PUBLIC_FIREBASE_PROJECT_ID=...
 
 # Server side (Admin SDK, never expose to the client)
-FIREBASE_PROJECT_ID=...
-FIREBASE_CLIENT_EMAIL=...
-FIREBASE_PRIVATE_KEY=...
+NUXT_FIREBASE_PROJECT_ID=...
+NUXT_FIREBASE_CLIENT_EMAIL=...
+NUXT_FIREBASE_PRIVATE_KEY=...
 ```
 
-The `NUXT_PUBLIC_*` variables are public by nature; the other three must be treated as secrets (hosting provider environment variables, never committed).
+Nuxt maps these names onto `runtimeConfig` because of the `NUXT_` / `NUXT_PUBLIC_` prefixes only: a bare `FIREBASE_PROJECT_ID` is **not** read. The `NUXT_PUBLIC_*` variables are public by nature; the other three must be treated as secrets (hosting provider environment variables, never committed).
+
+The three Admin values are validated at server boot (`server/plugins/env.ts`), so a misconfigured deploy fails immediately with a message naming the missing variable. `NUXT_FIREBASE_PRIVATE_KEY` is a multi-line PEM pasted as a single line with literal `\n` escapes; they are expanded in exactly one place (`server/utils/env.ts`). `.env.example` is the committed template, `.env` stays git-ignored.

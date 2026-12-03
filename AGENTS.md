@@ -13,7 +13,7 @@ For tasks: https://github.com/Domenico-Tenace-Open-Labs/app-repo/issues
 - **Client never talks to Firestore directly.** All reads/writes through Nitro `server/api/*` routes via **Firebase Admin SDK** (`firebase-admin`). Business logic + authorization on server, not Security Rules.
 - Auth: client Firebase Auth (email/password + Google) only to mint ID token → server swaps for **httpOnly session cookie** → later requests use cookie. Server stateless.
 - Shared Zod schemas in `shared/schemas/` validate client (form UX) + server (real authority). Server returns plain HTTP codes (400/401/403/404/409/500); `useApi` maps errors centrally.
-- Env prod: `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY` (server-only, never client bundle).
+- Env prod: `NUXT_FIREBASE_PROJECT_ID`, `NUXT_FIREBASE_CLIENT_EMAIL`, `NUXT_FIREBASE_PRIVATE_KEY` (server-only, never client bundle; read per request via `useRuntimeConfig(event)` in `server/utils/env.ts`).
 - Target pages: `/`, `/tools/:id`, `/tools/new`, `/tools/:id/edit`, `/auth/{login,register}`, `/me/{tools,bookmarks}`; Pinia stores `app/stores/{auth,tools}.ts`.
 
 Note: spec later mentions Tailwind for `ToolCard`, but actual UI lib is **Vuetify** — trust code (`nuxt.config.ts`), not prose.
