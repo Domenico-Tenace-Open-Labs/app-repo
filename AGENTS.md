@@ -2,42 +2,54 @@
 
 ## What this is
 
-Nuxt 4 web app (`app/` dir layout) — "Tool Sharing Platform": users register, share/rate dev tools, bookmark favorites. **Scaffolding-stage**: only `app/layouts/default.vue` + `app/pages/index.vue` exist; most app yet to build.
+Nuxt 4 web app (`app/` dir layout) — "App Repo", Tool Sharing Platform: users register, share/rate dev tools, bookmark favorites. SSR via Nitro, Vuetify UI, Pinia state, Zod validation, Firebase Auth + Firestore.
 
-For consulting mockup: https://github.com/DomeT99/app-repo-mockup (use `gh_grep`)
+Consulting mockup: https://github.com/DomeT99/app-repo-mockup (use `gh_grep`). Tasks: https://github.com/Domenico-Tenace-Open-Labs/app-repo/issues.
 
-For tasks: https://github.com/Domenico-Tenace-Open-Labs/app-repo/issues
+**Authoritative target design** in `docs/` (index: `docs/README.md`, original Notion spec "📦 App Repo"). Read relevant doc before building feature. **Docs prose vs code disagree → trust code** (e.g. spec says Tailwind for `ToolCard`; actual UI is Vuetify — see `nuxt.config.ts`).
 
-**Authoritative target design** in **`docs/`** (see `docs/README.md` index — full tech spec, originally Notion page "📦 App Repo"). Read before building features — it's roadmap. Architectural bedrock, verify before diverging:
+## Current state (verify before assuming)
 
-- **Client never talks to Firestore directly.** All reads/writes through Nitro `server/api/*` routes via **Firebase Admin SDK** (`firebase-admin`). Business logic + authorization on server, not Security Rules.
-- Auth: client Firebase Auth (email/password + Google) only to mint ID token → server swaps for **httpOnly session cookie** → later requests use cookie. Server stateless.
-- Shared Zod schemas in `shared/schemas/` validate client (form UX) + server (real authority). Server returns plain HTTP codes (400/401/403/404/409/500); `useApi` maps errors centrally.
-- Env prod: `NUXT_FIREBASE_PROJECT_ID`, `NUXT_FIREBASE_CLIENT_EMAIL`, `NUXT_FIREBASE_PRIVATE_KEY` (server-only, never client bundle; read per request via `useRuntimeConfig(event)` in `server/utils/env.ts`).
-- Target pages: `/`, `/tools/:id`, `/tools/new`, `/tools/:id/edit`, `/auth/{login,register}`, `/me/{tools,bookmarks}`; Pinia stores `app/stores/{auth,tools}.ts`.
+- UI components built (~23 in `app/components/`, presentational: props/events only) but **not wired into pages** — `app/pages/index.vue` still placeholder ("tool catalog is coming soon").
+- **No `server/api/*` routes** and **no Pinia stores** — both roadmap (see `docs/api-server.md`, `docs/components-and-stores.md`). `server/` only has Firebase Admin wiring + env validation; `shared/` has tool Zod schema, domain types, option constants.
+- `useToolForm` composable + tool form already exercise shared schema end-to-end — follow that pattern for new forms.
 
-Note: spec later mentions Tailwind for `ToolCard`, but actual UI lib is **Vuetify** — trust code (`nuxt.config.ts`), not prose.
+## Commands (pnpm only — never npm)
 
-## Commands (pnpm only — never npm; commit `27220d9` moved off npm)
-
-- `pnpm dev` — dev server
-- `pnpm build` — `nuxt build` (SSR production build → `.output/`)
-- `pnpm generate` — `nuxt generate` (static export to `.output/public/`)
-- `pnpm preview` — serve build locally
+- `pnpm dev` · `pnpm build` (`nuxt build` → `.output/`) · `pnpm generate` (`nuxt generate`) · `pnpm preview`
+- `pnpm lint` → `eslint .` · `pnpm typecheck` → `nuxt typecheck`
+- `pnpm test` → `vitest run` · `pnpm test:watch` → `vitest`
 - `postinstall` runs `nuxt prepare` (run manually after adding deps).
 
-**No `lint` or `typecheck` script wired; `test` = `vitest run`** (component suite: `@nuxt/test-utils` + `@vue/test-utils` + `happy-dom`; config `vitest.config.ts`, specs in `tests/`). Typecheck: `pnpm nuxt typecheck`/`vue-tsc` not installed — don't assume. Add `lint`/typecheck scripts yourself if needed.
+Single test: `pnpm test -- tests/ToolForm.spec.ts`.
 
-## Stack & conventions (all set in `nuxt.config.ts` — not per-file)
+## Architecture invariants (non-negotiable)
 
-- **Vuetify** via `vuetify-nuxt-module`. Custom light/dark themes + **global component defaults** (`VBtn`, `VSelect`, `VChip`, `VTextField`, `VCard`) centralized in `nuxt.config.ts`. Primary color `#fa892d`. Extend styles there; don't scatter overrides in components.
-- **Pinia**: `defineStore` auto-imported via `imports.presets` (no manual import). Prefer Pinia stores over `useState` for shared data.
+- **Client never talks to Firestore directly.** All reads/writes through Nitro `server/api/*` via **Firebase Admin SDK** (`firebase-admin`). Business logic + authorization on server, not Security Rules.
+- **Auth:** client Firebase Auth (email/password + Google) mints ID token → server swaps for **httpOnly session cookie** → later requests use cookie. Server stateless.
+- **Shared Zod schemas** in `shared/schemas/` validate client (form UX) + server (real authority). Field limits (`TOOL_LIMITS`) + messages live there — don't duplicate in components. Server returns plain HTTP codes (400/401/403/404/409/500); `useApi` maps errors centrally.
+- **Env:** server-only `NUXT_FIREBASE_PROJECT_ID`, `NUXT_FIREBASE_CLIENT_EMAIL`, `NUXT_FIREBASE_PRIVATE_KEY` (never in client bundle); client `NUXT_PUBLIC_FIREBASE_*`. Read server config per request via `useRuntimeConfig(event)` in `server/utils/env.ts`.
+
+## Aliases & imports
+
+- `shared/` imported via `#shared/*` alias (Nuxt 4), e.g. `#shared/types`, `#shared/schemas/tool`, `#shared/constants/tool-options` — not relative paths. Used from components, composables, tests.
+- Client code under `app/` resolves via `~` (`~/components/...`). Vue APIs (`ref`, `computed`), components, `defineStore` auto-imported — no manual imports.
+
+## Conventions (set in `nuxt.config.ts`, not per-file)
+
+- **Vuetify** via `vuetify-nuxt-module`. Light/dark themes + global component defaults (`VBtn`, `VSelect`, `VChip`, `VTextField`, `VCard`) centralized there. Primary `#fa892d`. Extend defaults in `nuxt.config.ts`; don't scatter per-component overrides.
+- **Pinia** over `useState` for shared data (stores still to be built per docs).
 - **PWA** (`@vite-pwa/nuxt`): `registerType: "autoUpdate"`, `devOptions.enabled: true`, `navigateFallback: "/pages/index.vue"` (source-path oddity; leave unless PWA work). Icons in `public/`.
+- Strict TS, `<script setup lang="ts">`, typed `defineProps`/`defineEmits`.
 
-## Structure & gotchas
+## Gotchas
 
-- Generated dirs `.nuxt/`, `.output/`, `node_modules/` gitignored. **`dist` gitignored symlink to `.output/public`** — don't create real `dist/`; point deploy/output tooling at `.output/public`.
-- `public/` holds PWA icons, `logo.svg`, `robots.txt`. `.github/` only FUNDING.yml + issue templates — no CI workflows.
-- `pnpm-workspace.yaml` leftover placeholder `allowBuilds: esbuild: set this to true or false` — **not** valid pnpm key (pnpm uses `onlyBuiltDependencies`), ignore. pnpm 10 may block postinstall build scripts (e.g. esbuild) during install.
-- No `.env` committed; only `FIREBASE_*` secrets needed for backend work.
-- Git: branch `master`, small conventional-ish commits (e.g. `feat - [FE] ...`, `fix:`, `[DEV] ...`).
+- **pnpm 10 build scripts:** `pnpm-workspace.yaml` must keep `esbuild` + `@firebase/util` in `onlyBuiltDependencies` — esbuild validates binary in postinstall, firebase needs `@firebase/util`'s postinstall to emit `dist/postinstall.*` (imported at runtime). Don't remove.
+- **Private key newlines:** `NUXT_FIREBASE_PRIVATE_KEY` single line with literal `\n`; `server/utils/env.ts` expands exactly once — only place. Don't re-normalize elsewhere.
+- **Boot validation:** `server/plugins/env.ts` fails fast if Admin creds missing/invalid; skipped during `nuxt generate` prerender (`import.meta.prerender`). So `pnpm dev` needs filled `.env`; `pnpm build` not (check runs at server start). See `.env.example`.
+- **ESLint config generated:** `eslint.config.mjs` imports `.nuxt/eslint.config.mjs`, so `pnpm lint` needs `nuxt prepare`/`.nuxt/` present. Stylistic rules off by default (deliberately — enabling would reformat whole codebase).
+- **Vitest:** `globals: false` → specs must `import { describe, it, expect } from "vitest"`. Specs in `tests/*.spec.ts` use `mountSuspended` from `@nuxt/test-utils/runtime`; fixtures in `tests/fixtures.ts`; environment `nuxt` + `happy-dom`.
+- **`dist`** gitignored symlink → `.output/public`. Don't create real `dist/`; point deploy/output tooling at `.output/public`. Generated dirs `.nuxt/`, `.output/`, `node_modules/` gitignored.
+- No `.env` committed — only `FIREBASE_*` secrets needed for backend work.
+- Git: branch `master`, small conventional-ish commits (`feat - [FE] ...`, `fix:`, `[DEV] ...`).
+- `.github/copilot-instructions.md` defers all rules to this file — keep `AGENTS.md` single source of truth (don't duplicate rules there).
