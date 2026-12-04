@@ -1,7 +1,7 @@
-import type { H3Event } from "h3";
 import { cert, getApps, initializeApp, type App } from "firebase-admin/app";
 import { getAuth, type Auth } from "firebase-admin/auth";
 import { getFirestore, type Firestore } from "firebase-admin/firestore";
+import type { NitroEvent } from "../types/h3";
 import { getFirebaseAdminConfig } from "./env";
 
 /**
@@ -11,7 +11,7 @@ import { getFirebaseAdminConfig } from "./env";
  * module, and a second `initializeApp()` would throw `app/duplicate-app`.
  * Reusing the already-registered default app avoids that.
  */
-function getFirebaseApp(event: H3Event): App {
+function getFirebaseApp(event: NitroEvent): App {
   const existing = getApps()[0];
   if (existing) return existing;
 
@@ -24,7 +24,7 @@ function getFirebaseApp(event: H3Event): App {
  * Firebase Auth service. Accepts the event so the config is read per request
  * on the first use; subsequent calls reuse the same singleton.
  */
-export function getAdminAuth(event: H3Event): Auth {
+export function getAdminAuth(event: NitroEvent): Auth {
   return getAuth(getFirebaseApp(event));
 }
 
@@ -32,6 +32,6 @@ export function getAdminAuth(event: H3Event): Auth {
  * Firestore service. Accepts the event so the config is read per request on
  * the first use; subsequent calls reuse the same singleton.
  */
-export function getAdminDb(event: H3Event): Firestore {
+export function getAdminDb(event: NitroEvent): Firestore {
   return getFirestore(getFirebaseApp(event));
 }
