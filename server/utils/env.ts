@@ -1,5 +1,5 @@
-import type { H3Event } from "h3";
 import { z } from "zod";
+import type { NitroEvent } from "../types/h3";
 
 /**
  * Environment variables that override each server-side Admin credential.
@@ -59,7 +59,12 @@ export function parseFirebaseAdminConfig(raw: {
  * validated per request. `useRuntimeConfig(event)` is the only supported way
  * to read config on the server and applies env overrides for each request.
  */
-export function getFirebaseAdminConfig(event: H3Event): FirebaseAdminConfig {
-  const { firebase } = useRuntimeConfig(event);
+export function getFirebaseAdminConfig(event: NitroEvent): FirebaseAdminConfig {
+  // The generated Nuxt tsconfig types `useRuntimeConfig` with a different h3
+  // major than the one Nitro actually runs; both describe the same runtime
+  // event, so the mismatch is bridged once here instead of at every call site.
+  const { firebase } = useRuntimeConfig(
+    event as unknown as Parameters<typeof useRuntimeConfig>[0],
+  );
   return parseFirebaseAdminConfig(firebase);
 }
